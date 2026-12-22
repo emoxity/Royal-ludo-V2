@@ -82,14 +82,12 @@ object LudoEngine {
             .toList()
     }
 
-    /** Returns safe-stop tiles (the 8 Star/Start stops) where `owner` has 2+ single tokens that may optionally form a Jori. */
+    /** Returns outer-track tiles (normal tiles OR Safe Stops) where `owner` has 2+ single tokens that may optionally form a Jori. */
     fun findFormableJoriOffers(state: GameState, owner: PlayerColor): List<JoriOffer> {
         val player = state.players[owner] ?: return emptyList()
         return player.tokens
             .filter {
-                it.zone == TokenZone.TRACK &&
-                    !it.isJori &&
-                    BoardGeometry.isSafeSquare(it.trackIndex)
+                it.zone == TokenZone.TRACK && !it.isJori
             }
             .groupBy { it.trackIndex }
             .values
@@ -104,10 +102,9 @@ object LudoEngine {
             }
     }
 
-    /** Pairs two single tokens on a Safe Stop into a Jori (player chose "Make Jori"). */
+    /** Pairs two single tokens on ANY outer-track board square into a Jori (player chose "Make Jori"). */
     fun formJori(state: GameState, offer: JoriOffer): GameState {
         val player = state.players[offer.owner] ?: return state.copy(pendingJoriChoice = null)
-        if (!BoardGeometry.isSafeSquare(offer.trackIndex)) return state.copy(pendingJoriChoice = null)
         val targets = player.tokens.filter {
             it.id in offer.tokenIds &&
                 it.zone == TokenZone.TRACK &&
@@ -826,11 +823,10 @@ object LudoEngine {
                     }
                 }
 
-                // Optional Jori on all 8 Safe Stops (Stars/Starts): DO NOT auto-form! Prompt user to choose.
+                // Optional Jori on ANY board square (normal tile OR Safe Stop): DO NOT auto-form! Prompt user to choose.
                 val offerAtLanding: JoriOffer? = if (
                     !option.isJoriMove &&
-                    option.targetZone == TokenZone.TRACK &&
-                    BoardGeometry.isSafeSquare(option.targetTrackIndex)
+                    option.targetZone == TokenZone.TRACK
                 ) {
                     val singlesHere = updatedActorTokens.filter {
                         it.zone == TokenZone.TRACK &&
@@ -972,7 +968,7 @@ object LudoEngine {
                     phase = TurnPhase.MOVING,
                     legalMoves = emptyList(),
                     formableJoriOffers = findFormableJoriOffers(noted, actorColor),
-                    lastMoveDescription = "Safe stop! Choose Make Jori or Keep Separate.",
+                    lastMoveDescription = "Two tokens stacked! Choose Make Jori or Keep Separate.",
                 )
             } else {
                 finishTurnOrBonus(noted, earnedBonusThisMove)
@@ -985,7 +981,7 @@ object LudoEngine {
                 phase = TurnPhase.MOVING,
                 legalMoves = emptyList(),
                 formableJoriOffers = findFormableJoriOffers(checked, checked.activeMoveTokenOwner),
-                lastMoveDescription = "Safe stop! Choose Make Jori or Keep Separate.",
+                lastMoveDescription = "Two tokens stacked! Choose Make Jori or Keep Separate.",
             )
         }
 

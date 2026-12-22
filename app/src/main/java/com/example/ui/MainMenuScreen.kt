@@ -88,17 +88,15 @@ fun MainMenuScreen(
     onOpenAbout: () -> Unit,
 ) {
     val context = LocalContext.current
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(MahoganyDark, MahoganyMid, MahoganyDark)
-                )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.TopCenter,
+    RoyalVelvetBackground(
+        modifier = Modifier.fillMaxSize(),
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
@@ -366,7 +364,7 @@ fun MainMenuScreen(
             ) {
                 RulePreviewRow("1", "Kill to Enter Home", "Capture 1 token to unlock home stretch")
                 RulePreviewRow("2", "Hostage Prison", "Roll 1 to return captive to Base (6 to enter)")
-                RulePreviewRow("3", "Jori Blockade", "Optional on 8 stops · even 2,4,6 · auto-split home")
+                RulePreviewRow("3", "Jori Blockade", "Optional on any tile · split on Stops · auto-split home")
                 RulePreviewRow("4", "Partner Assist", "2v2 finished player unlocks help with a 6")
             }
 
@@ -415,6 +413,7 @@ fun MainMenuScreen(
             }
 
             Spacer(Modifier.height(18.dp))
+        }
         }
     }
 }

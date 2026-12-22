@@ -458,4 +458,31 @@ class LudoEngineTest {
         assertEquals(PlayerColor.RED, afterFinish.currentTurnColor)
         assertEquals(com.example.game.TurnPhase.ROLL, afterFinish.phase)
     }
+
+    @Test
+    fun joriFormsOnNormalTile_butCannotSplitOnNormalTile() {
+        val base = LudoEngine.createInitialState(GameMode.TWO_PLAYER, com.example.game.DiceMode.ONE_DIE)
+        val red = base.players[PlayerColor.RED]!!
+        // Normal NON-safe track square index 5 (not a Start or Star)
+        val r0 = red.tokens[0].copy(zone = TokenZone.TRACK, progress = 2, trackIndex = 2)
+        val r1 = red.tokens[1].copy(zone = TokenZone.TRACK, progress = 5, trackIndex = 5)
+        val state = base.copy(
+            players = base.players + (PlayerColor.RED to red.copy(tokens = listOf(r0, r1) + red.tokens.drop(2))),
+        )
+        val rolled3 = LudoEngine.applyDiceRoll(state, 3)
+        val moveToNormal = rolled3.legalMoves.filterIsInstance<MoveOption.MoveToken>().first { it.tokenId == r0.id }
+        val afterLand = LudoEngine.applyMove(rolled3, moveToNormal)
+
+        // Must NOT auto-form; must offer optional Make Jori / Keep Separate choice on normal tile!
+        assertTrue(afterLand.players[PlayerColor.RED]!!.tokens.none { it.isJori })
+        assertNotNull(afterLand.pendingJoriChoice)
+        assertEquals(5, afterLand.pendingJoriChoice!!.trackIndex)
+
+        // Forming Jori on normal tile succeeds
+        val afterMake = LudoEngine.formJori(afterLand, afterLand.pendingJoriChoice!!)
+        assertEquals(2, afterMake.players[PlayerColor.RED]!!.tokens.count { it.isJori })
+
+        // Splitting on normal tile index 5 MUST remain forbidden!
+        assertTrue(LudoEngine.getSplittableJoriIds(afterMake, PlayerColor.RED).isEmpty())
+    }
 }

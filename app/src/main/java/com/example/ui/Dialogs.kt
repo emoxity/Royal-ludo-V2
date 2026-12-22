@@ -180,7 +180,7 @@ fun RulesDialog(onDismiss: () -> Unit) {
                             RuleDetailCard(
                                 icon = Icons.Rounded.Shield,
                                 title = "3۔ جوڑی کے مکمل اصول",
-                                body = "• تمام 8 محفوظ اسٹاپس (ستارے اور اسٹارٹ) پر دو ہم رنگ گٹیاں آئیں تو آپ کو \"Make Jori\" یا \"Keep Separate\" کا اختیار ملتا ہے۔\n• جوڑی صرف مخالف کی جوڑی (2 بمقابلہ 2) کو مار سکتی ہے، سنگل گٹی کو نہیں۔ اسی طرح سنگل گٹی جوڑی کے اوپر سے نہیں گزر سکتی۔\n• جوڑی صرف جفت نمبروں (2، 4، 6) پر آدھے قدم چلتی ہے۔\n• جب جوڑی ہوم اسٹریچ (آخری 5 خانوں) میں داخل ہوتی ہے تو خودکار طور پر 2 الگ گٹیوں میں تقسیم ہو جاتی ہے۔",
+                                body = "• بورڈ کے کسی بھی عام یا محفوظ خانے (اسٹارٹ/اسٹار) پر دو ہم رنگ گٹیاں آئیں تو آپ کو \"Make Jori\" یا \"Keep Separate\" کا اختیار ملتا ہے۔\n• جوڑی بننے کے بعد صرف 8 محفوظ اسٹاپس (ستاروں اور اسٹارٹ) پر ہی \"Split Jori\" بٹن سے الگ کی جا سکتی ہے، عام خانے پر نہیں۔\n• جوڑی صرف مخالف کی جوڑی (2 بمقابلہ 2) کو مار سکتی ہے، سنگل گٹی کو نہیں۔ اسی طرح سنگل گٹی جوڑی کے اوپر سے نہیں گزر سکتی۔\n• جوڑی صرف جفت نمبروں (2، 4، 6) پر آدھے قدم چلتی ہے۔\n• جب جوڑی ہوم اسٹریچ (آخری 5 خانوں) میں داخل ہوتی ہے تو خودکار طور پر 2 الگ گٹیوں میں تقسیم ہو جاتی ہے۔",
                             )
                             RuleDetailCard(
                                 icon = Icons.Rounded.Handshake,
@@ -216,7 +216,7 @@ fun RulesDialog(onDismiss: () -> Unit) {
                             RuleDetailCard(
                                 icon = Icons.Rounded.Shield,
                                 title = "3. Complete Jori Rules",
-                                body = "• Optional on all 8 Safe Stops (Stars/Starts): choose \"Make Jori\" or \"Keep Separate\".\n• Equal-vs-Equal Combat ONLY: a Jori can only capture an opponent's Jori (never a single token). A single token cannot capture or pass over a Jori.\n• Movement Limit: a Jori moves only on EVEN dice (2, 4, 6) by half the roll.\n• Auto-Split in Home Stretch: entering your final 5 home-stretch boxes automatically splits the Jori back into 2 individual tokens.",
+                                body = "• Optional on ANY board square (normal tile or Safe Stop): when 2 same-color tokens land together, choose \"Make Jori\" or \"Keep Separate\".\n• Splitting Limit: once formed, a Jori can ONLY be split manually on one of the 8 Safe Stops (Stars/Starts).\n• Equal-vs-Equal Combat ONLY: a Jori can only capture an opponent's Jori (never a single token). A single token cannot capture or pass over a Jori.\n• Movement Limit: a Jori moves only on EVEN dice (2, 4, 6) by half the roll.\n• Auto-Split in Home Stretch: entering your final 5 home-stretch boxes automatically splits the Jori back into 2 individual tokens.",
                             )
                             RuleDetailCard(
                                 icon = Icons.Rounded.Handshake,
@@ -321,14 +321,19 @@ fun JoriChoiceDialog(
                     Icon(Icons.Rounded.Shield, contentDescription = null, tint = BrassGoldBright, modifier = Modifier.size(28.dp))
                 }
                 Spacer(Modifier.height(12.dp))
+                val isSafeTile = com.example.game.BoardGeometry.isSafeSquare(offer.trackIndex)
                 Text(
-                    text = "SAFE STOP · JORI?",
+                    text = if (isSafeTile) "SAFE STOP · MAKE JORI?" else "MAKE A JORI?",
                     style = MaterialTheme.typography.headlineSmall,
                     color = BrassGoldBright,
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "You have 2 tokens on this safe stop. Pair them into a Jori (moves on 2, 4, 6; captures enemy Jori only) or keep them separate?",
+                    text = if (isSafeTile) {
+                        "You have 2 tokens on this safe stop. Pair them into a Jori (moves on 2, 4, 6; captures enemy Jori only) or keep them separate?"
+                    } else {
+                        "You have 2 tokens on this square. Pair them into a Jori (moves on 2, 4, 6; splits only on Safe Stops) or keep them separate?"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = CreamText.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center,

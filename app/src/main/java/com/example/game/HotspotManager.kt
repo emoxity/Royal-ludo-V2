@@ -129,7 +129,7 @@ class HotspotManager(
             runCatching {
                 val ss = ServerSocket().apply {
                     reuseAddress = true
-                    bind(InetSocketAddress(HotspotConstants.TCP_PORT))
+                    bind(InetSocketAddress("0.0.0.0", HotspotConstants.TCP_PORT))
                 }
                 serverSocket = ss
                 while (isActive && !ss.isClosed) {

@@ -358,8 +358,10 @@ fun WireStepAnim.toDomain(): StepAnimationState = StepAnimationState(
 
 /**
  * Finds the best local IPv4 address for hosting on an Android Wi-Fi Hotspot or LAN.
+ * Ignores cellular interfaces (rmnet, ccmni, pdp), prioritizes hotspot/Wi-Fi interfaces
+ * (ap0, swlan0, wlan0, tether) and 192.168./172. subnets, and falls back to 192.168.43.1.
  */
-fun findLocalHotspotIp(): String {
+fun getLocalIpAddress(): String {
     val candidates = mutableListOf<Pair<Int, String>>()
     runCatching {
         val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
@@ -367,23 +369,41 @@ fun findLocalHotspotIp(): String {
             val nif = interfaces.nextElement()
             if (!nif.isUp || nif.isLoopback) continue
             val name = nif.name.lowercase()
+            // 1. Ignore cellular data interfaces
+            if (name.contains("rmnet") || name.contains("ccmni") || name.contains("pdp")) continue
+
+            val isHotspotIface = name.contains("ap0") ||
+                name.contains("softap") ||
+                name.contains("swlan") ||
+                name.contains("tether") ||
+                name.startsWith("ap")
+            val isWifiIface = name.contains("wlan")
+
             val addrs = nif.inetAddresses
             while (addrs.hasMoreElements()) {
                 val addr = addrs.nextElement()
                 if (addr !is Inet4Address || addr.isLoopbackAddress) continue
                 val ip = addr.hostAddress ?: continue
+                // 2. Prioritize hotspot/Wi-Fi interfaces and 192.168. / 172. private IPv4 ranges
+                val is192 = ip.startsWith("192.168.")
+                val is172 = ip.startsWith("172.")
                 val score = when {
-                    ip.startsWith("192.168.43.") -> 100 // Classic Android hotspot subnet
-                    name.contains("ap") || name.contains("swlan") || name.contains("tether") -> 90
-                    ip.startsWith("192.168.") && name.contains("wlan") -> 75
-                    ip.startsWith("192.168.") -> 65
-                    ip.startsWith("10.") -> 50
-                    ip.startsWith("172.") -> 40
-                    else -> 10
+                    ip.startsWith("192.168.43.") -> 110
+                    isHotspotIface && is192 -> 100
+                    isHotspotIface && is172 -> 90
+                    isWifiIface && is192 -> 85
+                    isWifiIface && is172 -> 75
+                    is192 -> 65
+                    is172 -> 55
+                    isHotspotIface || isWifiIface -> 45
+                    else -> continue // Ignore unrelated non-hotspot/cellular ranges such as 10.x.x.x
                 }
                 candidates.add(score to ip)
             }
         }
     }
+    // 3. Fallback to default Android hotspot IP if no valid local hotspot IPv4 is found
     return candidates.maxByOrNull { it.first }?.second ?: "192.168.43.1"
 }
+
+fun findLocalHotspotIp(): String = getLocalIpAddress()
