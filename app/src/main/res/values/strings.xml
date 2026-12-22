@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">Royal Ludo</string>
+    <string name="menu_subtitle">Crafted Classic · Four Royal Rules</string>
+    <string name="mode_2p_title">2 Players</string>
+    <string name="mode_2p_desc">Pass &amp; Play on opposite seats</string>
+    <string name="mode_ai_title">Vs Computer AI</string>
+    <string name="mode_ai_desc">Smart tactical opponent</string>
+    <string name="mode_team_title">4 Players · Team</string>
+    <string name="mode_team_desc">2v2 X-Jori partners (Red+Yellow vs Green+Blue)</string>
+    <string name="mode_solo_title">4 Players · Solo</string>
+    <string name="mode_solo_desc">Free for all four-way battle</string>
+    <string name="custom_rules_title">Royal Rules</string>
+    <string name="sound_toggle_cd">Toggle sound effects</string>
+    <string name="rules_button_cd">View custom game rules</string>
+    <string name="menu_back_cd">Return to main menu</string>
+    <string name="restart_game_cd">Restart match</string>
+    <string name="roll_dice_cd">Roll the dice</string>
+    <string name="split_jori">Split Jori</string>
+    <string name="rescue_hostage">Rescue Hostage</string>
+    <string name="play_again">Play Again</string>
+    <string name="back_to_menu">Main Menu</string>
+</resources>

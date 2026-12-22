@@ -1,0 +1,6 @@
+{
+  "name": "Royal Ludo",
+  "description": "A wooden royal 2D Ludo board game with 4 game modes, smart AI, synthesized sound effects, and 4 unique custom rules: No Kill No Home, Hostage Capture, Jori Double-Token Blockade, and Team Partner Assist.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
