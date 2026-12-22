@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(Unit) {
+                    vm.attachContext(context)
                     vm.attachPrefs(RoyalPrefs(context))
                     val granted = ContextCompat.checkSelfPermission(
                         context,
@@ -127,7 +128,10 @@ class MainActivity : ComponentActivity() {
                         AppRoute.HOTSPOT_JOIN -> {
                             HotspotJoinScreen(
                                 state = hotspotState,
-                                onConnect = vm::joinHotspotRoom,
+                                onStartDiscovery = vm::startHotspotDiscovery,
+                                onStopDiscovery = vm::stopHotspotDiscovery,
+                                onJoinNearbyRoom = vm::joinNearbyRoom,
+                                onJoinFromQr = vm::joinHotspotFromQr,
                                 onClearError = vm::clearHotspotError,
                                 onLeave = vm::leaveHotspotToMenu,
                             )

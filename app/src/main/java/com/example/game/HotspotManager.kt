@@ -1,5 +1,7 @@
 package com.example.game
 
+import android.content.Context
+import android.net.Network
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +35,9 @@ data class HotspotUiState(
     val roomCode: String = "",
     val hostIp: String = "",
     val port: Int = HotspotConstants.TCP_PORT,
+    val ssid: String = "",
+    val password: String = "",
+    val transport: String = "P2P",
     val qrPayloadJson: String = "",
     val localName: String = "Player",
     val localColor: PlayerColor? = null,
@@ -40,6 +45,8 @@ data class HotspotUiState(
     val selectedDiceMode: DiceMode = DiceMode.ONE_DIE,
     val lobbyPlayers: List<LobbyPlayer> = emptyList(),
     val peerIps: List<String> = emptyList(),
+    val nearbyRooms: List<NearbyRoom> = emptyList(),
+    val isScanningRooms: Boolean = false,
     val isHosting: Boolean = false,
     val isConnecting: Boolean = false,
     val isConnected: Boolean = false,
@@ -61,12 +68,13 @@ interface HotspotListener {
 }
 
 /**
- * Manages offline local Wi-Fi Hotspot multiplayer via TCP sockets on port 8888.
+ * Manages Zapya-style offline Peer-to-Peer multiplayer via Wi-Fi Direct / Local-Only Hotspot
+ * and TCP sockets on port 8888 (bound to 0.0.0.0 with reuseAddress = true).
  * Host acts as the single authoritative source of truth.
  */
 class HotspotManager(
     private val listener: HotspotListener,
-) {
+) : WifiP2pCallbacks {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _uiState = MutableStateFlow(HotspotUiState())
@@ -79,6 +87,10 @@ class HotspotManager(
     private var clientWriter: BufferedWriter? = null
     private var clientReadJob: Job? = null
 
+    private var p2pHelper: WifiP2pHelper? = null
+    var activeBoundNetwork: Network? = null
+        private set
+
     private data class ClientConn(
         val id: String,
         val ip: String,
@@ -89,6 +101,12 @@ class HotspotManager(
     )
 
     private val connectedClients = ConcurrentHashMap<String, ClientConn>()
+
+    fun attachContext(context: Context) {
+        if (p2pHelper == null) {
+            p2pHelper = WifiP2pHelper(context.applicationContext, this)
+        }
+    }
 
     fun setLocalName(name: String) {
         val cleaned = name.trim().take(16).ifBlank { "Player" }
@@ -102,19 +120,20 @@ class HotspotManager(
     fun startHosting(mode: GameMode, diceMode: DiceMode) {
         stopAll()
         val safeMode = if (mode == GameMode.VS_AI) GameMode.TWO_PLAYER else mode
-        val hostIp = findLocalHotspotIp()
         val roomCode = (1..4).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Random.nextInt(32)] }.joinToString("")
-        val qrJson = HotspotJson.encodeQr(QrPayload(ip = hostIp, port = HotspotConstants.TCP_PORT, room = roomCode))
         val hostColor = safeMode.activeColors.first()
         val hostName = _uiState.value.localName.ifBlank { "Host" }
         val hostLobby = LobbyPlayer(id = localId, name = hostName, color = hostColor.name, isHost = true)
+        val initialIp = HotspotConstants.P2P_DEFAULT_HOST_IP
+        val modeLabel = modeShortLabel(safeMode)
 
         _uiState.value = HotspotUiState(
             role = HotspotRole.HOST,
             roomCode = roomCode,
-            hostIp = hostIp,
+            hostIp = initialIp,
             port = HotspotConstants.TCP_PORT,
-            qrPayloadJson = qrJson,
+            transport = "P2P",
+            qrPayloadJson = "",
             localName = hostName,
             localColor = hostColor,
             selectedMode = safeMode,
@@ -122,9 +141,10 @@ class HotspotManager(
             lobbyPlayers = listOf(hostLobby),
             isHosting = true,
             isConnected = true,
-            statusMessage = "Waiting for players to join room $roomCode…",
+            statusMessage = "Starting offline Wi-Fi Direct room…",
         )
 
+        // Bind authoritative TCP ServerSocket to all interfaces (0.0.0.0:8888) on Dispatchers.IO
         acceptJob = scope.launch {
             runCatching {
                 val ss = ServerSocket().apply {
@@ -144,6 +164,174 @@ class HotspotManager(
                     )
                 }
             }
+        }
+
+        val helper = p2pHelper
+        if (helper != null) {
+            helper.startHostGroup(
+                roomCode = roomCode,
+                hostName = hostName,
+                modeLabel = modeLabel,
+                port = HotspotConstants.TCP_PORT,
+            )
+        } else {
+            // Fallback QR when running without Android context (e.g. unit tests)
+            val qrJson = HotspotJson.encodeQr(
+                QrPayload(
+                    ip = initialIp,
+                    port = HotspotConstants.TCP_PORT,
+                    room = roomCode,
+                    transport = "P2P",
+                    hostName = hostName,
+                ),
+            )
+            _uiState.update {
+                it.copy(
+                    qrPayloadJson = qrJson,
+                    statusMessage = "Waiting for players to join room $roomCode…",
+                )
+            }
+        }
+    }
+
+    fun startDiscovery() {
+        val helper = p2pHelper ?: return
+        _uiState.update {
+            it.copy(
+                errorMessage = null,
+                isScanningRooms = true,
+                statusMessage = "Scanning for nearby Royal Ludo rooms…",
+            )
+        }
+        helper.startDiscovery()
+    }
+
+    fun stopDiscovery() {
+        p2pHelper?.stopDiscoveryOnly()
+        _uiState.update { it.copy(isScanningRooms = false) }
+    }
+
+    fun joinNearbyRoom(room: NearbyRoom) {
+        val helper = p2pHelper
+        if (helper == null) {
+            joinRoom(room.ip, room.port, room.roomCode)
+            return
+        }
+        val playerName = _uiState.value.localName.ifBlank { "Player" }
+        helper.stopDiscoveryOnly()
+        _uiState.update {
+            it.copy(
+                role = HotspotRole.CLIENT,
+                roomCode = room.roomCode,
+                hostIp = room.ip,
+                port = room.port,
+                transport = room.transport,
+                localName = playerName,
+                isScanningRooms = false,
+                isConnecting = true,
+                isConnected = false,
+                errorMessage = null,
+                statusMessage = "Connecting to ${room.hostName}…",
+            )
+        }
+        helper.connectToNearbyRoom(room)
+    }
+
+    fun joinFromQr(payload: QrPayload) {
+        val helper = p2pHelper
+        if (helper == null) {
+            joinRoom(payload.ip, payload.port, payload.room)
+            return
+        }
+        val playerName = _uiState.value.localName.ifBlank { "Player" }
+        helper.stopDiscoveryOnly()
+        _uiState.update {
+            it.copy(
+                role = HotspotRole.CLIENT,
+                roomCode = payload.room,
+                hostIp = payload.ip,
+                port = payload.port,
+                ssid = payload.ssid,
+                password = payload.password,
+                transport = payload.transport,
+                localName = playerName,
+                isScanningRooms = false,
+                isConnecting = true,
+                isConnected = false,
+                errorMessage = null,
+                statusMessage = "Connecting to Room ${payload.room}…",
+            )
+        }
+        helper.connectFromQr(payload)
+    }
+
+    // --- WifiP2pCallbacks ---
+
+    override fun onHostGroupReady(ssid: String, password: String, hostIp: String, transport: String) {
+        val current = _uiState.value
+        if (current.role != HotspotRole.HOST) return
+        val resolvedIp = hostIp.ifBlank { HotspotConstants.P2P_DEFAULT_HOST_IP }
+        val qrJson = HotspotJson.encodeQr(
+            QrPayload(
+                ip = resolvedIp,
+                port = current.port,
+                room = current.roomCode,
+                ssid = ssid,
+                password = password,
+                transport = transport,
+                hostName = current.localName,
+            ),
+        )
+        _uiState.update {
+            it.copy(
+                ssid = ssid,
+                password = password,
+                hostIp = resolvedIp,
+                transport = transport,
+                qrPayloadJson = qrJson,
+                errorMessage = null,
+                statusMessage = if (it.lobbyPlayers.size >= 2) {
+                    "${it.lobbyPlayers.size}/${it.maxPlayers} players ready"
+                } else {
+                    "Room ${it.roomCode} live · friends can tap to join or scan QR"
+                },
+            )
+        }
+    }
+
+    override fun onClientGroupConnected(groupOwnerIp: String, port: Int, network: Network?) {
+        val current = _uiState.value
+        openClientTcpSocket(
+            hostIp = groupOwnerIp,
+            port = port,
+            roomCode = current.roomCode,
+            network = network,
+        )
+    }
+
+    override fun onNearbyRoomsChanged(rooms: List<NearbyRoom>) {
+        _uiState.update {
+            it.copy(
+                nearbyRooms = rooms,
+                statusMessage = if (it.isScanningRooms && !it.isConnecting && !it.isConnected) {
+                    if (rooms.isEmpty()) "Scanning for nearby Royal Ludo rooms…" else "Found ${rooms.size} nearby room(s) — tap to join"
+                } else {
+                    it.statusMessage
+                },
+            )
+        }
+    }
+
+    override fun onStatus(message: String) {
+        _uiState.update { it.copy(statusMessage = message) }
+    }
+
+    override fun onError(message: String) {
+        _uiState.update {
+            it.copy(
+                isConnecting = false,
+                errorMessage = message,
+            )
         }
     }
 
@@ -319,29 +507,66 @@ class HotspotManager(
         }
     }
 
-    fun joinRoom(hostIpRaw: String, port: Int = HotspotConstants.TCP_PORT, roomCode: String = "") {
+    fun joinRoom(
+        hostIpRaw: String,
+        port: Int = HotspotConstants.TCP_PORT,
+        roomCode: String = "",
+        network: Network? = null,
+    ) {
         val hostIp = hostIpRaw.trim()
         if (hostIp.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Please enter the Host IP address.") }
+            _uiState.update { it.copy(errorMessage = "Host address is missing.") }
             return
         }
         stopAll()
+        openClientTcpSocket(hostIp, port, roomCode, network)
+    }
+
+    private fun openClientTcpSocket(
+        hostIp: String,
+        port: Int,
+        roomCode: String,
+        network: Network?,
+    ) {
+        clientReadJob?.cancel()
+        runCatching { clientSocket?.close() }
+        clientSocket = null
+        clientWriter = null
+        activeBoundNetwork = network
+
         val playerName = _uiState.value.localName.ifBlank { "Player" }
-        _uiState.value = HotspotUiState(
-            role = HotspotRole.CLIENT,
-            roomCode = roomCode,
-            hostIp = hostIp,
-            port = port,
-            localName = playerName,
-            isConnecting = true,
-            statusMessage = "Connecting to $hostIp:$port…",
-        )
+        _uiState.update {
+            it.copy(
+                role = HotspotRole.CLIENT,
+                roomCode = roomCode.ifBlank { it.roomCode },
+                hostIp = hostIp,
+                port = port,
+                localName = playerName,
+                isConnecting = true,
+                errorMessage = null,
+                statusMessage = "Connecting to Host room…",
+            )
+        }
 
         clientReadJob = scope.launch {
             try {
-                val sock = Socket()
-                sock.connect(InetSocketAddress(hostIp, port), 6500)
-                sock.tcpNoDelay = true
+                // Retry briefly in case the Host's P2P interface just came up
+                var lastErr: Exception? = null
+                var connectedSock: Socket? = null
+                repeat(4) { attempt ->
+                    if (!isActive || connectedSock != null) return@repeat
+                    try {
+                        val s = network?.socketFactory?.createSocket() ?: Socket()
+                        s.connect(InetSocketAddress(hostIp, port), 4500)
+                        s.tcpNoDelay = true
+                        connectedSock = s
+                    } catch (e: Exception) {
+                        lastErr = e
+                        if (attempt < 3) kotlinx.coroutines.delay(550L)
+                    }
+                }
+                val sock = connectedSock ?: throw (lastErr ?: Exception("Connection timed out"))
+
                 clientSocket = sock
                 val writer = BufferedWriter(OutputStreamWriter(sock.getOutputStream()))
                 val reader = BufferedReader(InputStreamReader(sock.getInputStream()))
@@ -400,13 +625,13 @@ class HotspotManager(
                         }
                     }
                 }
-            } catch (err: Exception) {
+            } catch (_: Exception) {
                 if (_uiState.value.role == HotspotRole.CLIENT) {
                     _uiState.update {
                         it.copy(
                             isConnecting = false,
                             isConnected = false,
-                            errorMessage = "Could not connect to $hostIp:$port. Make sure you're on the Host's hotspot.",
+                            errorMessage = "Could not reach Host room. Keep both phones nearby and try again.",
                         )
                     }
                     listener.onHostDisconnected("Disconnected from Host.")
@@ -453,6 +678,8 @@ class HotspotManager(
         runCatching { clientSocket?.close() }
         clientSocket = null
         clientWriter = null
+        activeBoundNetwork = null
+        p2pHelper?.stopAll()
 
         _uiState.value = HotspotUiState(
             localName = prevName,
@@ -486,8 +713,17 @@ class HotspotManager(
         }
     }
 
+    private fun modeShortLabel(mode: GameMode): String = when (mode) {
+        GameMode.TWO_PLAYER -> "2P"
+        GameMode.FOUR_PLAYER_TEAM -> "4P Team"
+        GameMode.FOUR_PLAYER_SOLO -> "4P Solo"
+        else -> "2P"
+    }
+
     fun release() {
         stopAll()
+        p2pHelper?.release()
+        p2pHelper = null
         scope.cancel()
     }
 }

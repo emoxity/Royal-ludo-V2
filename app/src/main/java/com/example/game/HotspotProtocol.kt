@@ -1,5 +1,10 @@
 package com.example.game
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.net.Inet4Address
@@ -9,6 +14,11 @@ object HotspotConstants {
     const val APP_SIGNATURE = "ROYAL_LUDO"
     const val TCP_PORT = 8888
     const val UDP_VOICE_PORT = 8889
+    const val P2P_DEFAULT_HOST_IP = "192.168.49.1"
+    const val LOHS_DEFAULT_HOST_IP = "192.168.43.1"
+    const val SERVICE_TYPE_NSD = "_royalludo._tcp."
+    const val SERVICE_TYPE_P2P = "_royalludo._tcp"
+    const val SERVICE_INSTANCE_PREFIX = "RoyalLudo-"
 }
 
 data class QrPayload(
@@ -16,7 +26,39 @@ data class QrPayload(
     val ip: String,
     val port: Int = HotspotConstants.TCP_PORT,
     val room: String,
+    val ssid: String = "",
+    val password: String = "",
+    val transport: String = "P2P", // "P2P" (Wi-Fi Direct) or "LOHS" (LocalOnlyHotspot)
+    val hostName: String = "",
 )
+
+data class NearbyRoom(
+    val id: String,
+    val hostName: String,
+    val roomCode: String,
+    val modeLabel: String = "",
+    val deviceAddress: String = "",
+    val ip: String = HotspotConstants.P2P_DEFAULT_HOST_IP,
+    val port: Int = HotspotConstants.TCP_PORT,
+    val transport: String = "P2P", // "P2P" or "NSD"
+    val ssid: String = "",
+    val password: String = "",
+)
+
+fun requiredNearbyPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(
+            Manifest.permission.NEARBY_WIFI_DEVICES,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+    } else {
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+fun hasNearbyPermissions(context: Context): Boolean =
+    requiredNearbyPermissions().all { perm ->
+        ContextCompat.checkSelfPermission(context, perm) == PackageManager.PERMISSION_GRANTED
+    }
 
 data class LobbyPlayer(
     val id: String,

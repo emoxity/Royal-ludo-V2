@@ -2,16 +2,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Local Wi-Fi Hotspot Multiplayer (TCP/UDP) -->
+    <!-- Offline Wi-Fi Direct / Local-Only Hotspot / NSD Multiplayer (TCP/UDP) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
 
-    <!-- Built-in QR code scanner for Hotspot Join -->
+    <!-- Built-in QR code scanner for Join Room -->
     <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Optional offline UDP Voice Chat during Hotspot matches -->
+    <!-- Optional offline UDP Voice Chat during Multiplayer matches -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <uses-feature
+        android:name="android.hardware.wifi.direct"
+        android:required="false" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />

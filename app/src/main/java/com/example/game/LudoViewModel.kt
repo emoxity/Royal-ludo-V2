@@ -1,5 +1,6 @@
 package com.example.game
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -68,6 +69,10 @@ class LudoViewModel : ViewModel(), HotspotListener {
     val voiceMuted: StateFlow<Boolean> = voiceChatManager.isMuted
     val voiceSpeakerOn: StateFlow<Boolean> = voiceChatManager.isSpeakerOn
     val voiceActive: StateFlow<Boolean> = voiceChatManager.isActive
+
+    fun attachContext(context: Context) {
+        hotspotManager.attachContext(context)
+    }
 
     fun attachPrefs(prefs: RoyalPrefs) {
         if (royalPrefs != null) return
@@ -149,6 +154,22 @@ class LudoViewModel : ViewModel(), HotspotListener {
     fun updateHostLobbySettings(mode: GameMode, diceMode: DiceMode) {
         _selectedDiceMode.value = diceMode
         hotspotManager.updateHostSettings(mode, diceMode)
+    }
+
+    fun startHotspotDiscovery() {
+        hotspotManager.startDiscovery()
+    }
+
+    fun stopHotspotDiscovery() {
+        hotspotManager.stopDiscovery()
+    }
+
+    fun joinNearbyRoom(room: NearbyRoom) {
+        hotspotManager.joinNearbyRoom(room)
+    }
+
+    fun joinHotspotFromQr(payload: QrPayload) {
+        hotspotManager.joinFromQr(payload)
     }
 
     fun joinHotspotRoom(ip: String, port: Int = HotspotConstants.TCP_PORT, roomCode: String = "") {
@@ -659,7 +680,11 @@ class LudoViewModel : ViewModel(), HotspotListener {
 
             val hostIp = hotspotManager.uiState.value.hostIp
             if (hostIp.isNotBlank()) {
-                voiceChatManager.start(isHost = false, targetHostIp = hostIp)
+                voiceChatManager.start(
+                    isHost = false,
+                    targetHostIp = hostIp,
+                    boundNetwork = hotspotManager.activeBoundNetwork,
+                )
             }
         }
     }

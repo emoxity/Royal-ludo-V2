@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.net.Network
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,7 +96,7 @@ class VoiceChatManager {
         }
     }
 
-    fun start(isHost: Boolean, targetHostIp: String) {
+    fun start(isHost: Boolean, targetHostIp: String, boundNetwork: Network? = null) {
         if (_isActive.value) return
         isHostMode = isHost
         _isActive.value = true
@@ -107,6 +108,9 @@ class VoiceChatManager {
                     reuseAddress = true
                     bind(InetSocketAddress(HotspotConstants.UDP_VOICE_PORT))
                     soTimeout = 0
+                }
+                if (boundNetwork != null) {
+                    runCatching { boundNetwork.bindSocket(udpSocket) }
                 }
                 socket = udpSocket
 
